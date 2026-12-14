@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Table AR</title>
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; background: #0e1020; }
+  #start {
+    position: fixed; inset: 0; z-index: 10;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; padding: 24px; text-align: center;
+    background: #0e1020; color: #fff; font-family: system-ui, sans-serif;
+  }
+  #start h1 { margin: 0; font-size: 44px; }
+  #start p { margin: 0; max-width: 28ch; font-size: 18px; line-height: 1.4; }
+  #startBtn {
+    font-size: 22px; font-weight: 700; padding: 16px 40px;
+    border: 0; border-radius: 999px; background: #8e9bff; color: #0e1020;
+  }
+  #hint {
+    position: fixed; left: 0; right: 0; bottom: 24px; z-index: 5;
+    text-align: center; color: #fff; font-family: system-ui, sans-serif;
+    font-size: 16px; text-shadow: 0 1px 4px #000; pointer-events: none;
+  }
+  #err {
+    position: fixed; left: 12px; right: 12px; top: 12px; z-index: 20;
+    padding: 12px; border-radius: 8px; background: #7a1020; color: #fff;
+    font-family: system-ui, sans-serif; font-size: 14px;
+  }
+</style>
+</head>
+<body>
+
+<div id="start">
+  <h1>The Table</h1>
+  <p>Tap Start, allow the camera, then point your phone at the logo.</p>
+  <button id="startBtn">Start</button>
+</div>
+<div id="hint" hidden>Point the camera at the logo. Tap the screen to restart the song.</div>
+<div id="err" hidden></div>
+
+<a-scene
+  id="scene"
+  mindar-image="imageTargetSrc: ./targets.mind; autoStart: false; uiLoading: no; uiScanning: no; uiError: no;"
+  color-space="sRGB"
+  renderer="colorManagement: true; physicallyCorrectLights: true; alpha: true"
+  vr-mode-ui="enabled: false"
+  device-orientation-permission-ui="enabled: false">
+
+  <a-assets>
+    <a-asset-item id="mikeModel" src="./mike.glb"></a-asset-item>
+  </a-assets>
+
+  <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+  <a-entity mindar-image-target="targetIndex: 0" id="target">
+    <a-light type="ambient" intensity="1.2" color="#ffffff"></a-light>
+    <a-light type="directional" intensity="1.5" position="0.5 1 1"></a-light>
+
+    <!-- Logo lying flat on a table: change rotation to "90 0 0". Wall poster or upright print: leave "0 0 0". -->
+    <a-entity id="stage" rotation="0 0 0">
+      <!-- scale: raise 0.2 to 0.3 for bigger. position: left-right, up-down, forward-back. -->
+      <a-entity
+        id="mike"
+        gltf-model="#mikeModel"
+        position="0 -0.3 0"
+        scale="0.2 0.2 0.2"
+        play-clips></a-entity>
+    </a-entity>
+  </a-entity>
+</a-scene>
+
+<script>
+/* ---------- YOUR AUDIO FILE: change this name to match the file in your repository ---------- */
+const AUDIO_FILE = './song.mp3';
+
+/* ---------- Plays every animation clip inside the GLB, looping ---------- */
+AFRAME.registerComponent('play-clips', {
+  init: function () {
+    this.mixer = null;
+    this.el.addEventListener('model-loaded', () => {
+      const mesh = this.el.getObject3D('mesh');
+      if (!mesh) return;
+      const clips = (mesh.animations && mesh.animations.length)
+        ? mesh.animations
+        : ((this.el.components['gltf-model'].model || {}).animations || []);
+      if (!clips.length) { showError('mike.glb loaded, but it has no animation inside.'); return; }
+      this.mixer = new THREE.AnimationMixer(mesh);
+      clips.forEach(c => this.mixer.clipAction(c).play());
+    });
+  },
+  tick: function (time, delta) {
+    if (this.mixer) this.mixer.update(delta / 1000);
+  }
+});
+
+function showError(msg) {
+  const e = document.getElementById('err');
+  e.textContent = msg;
+  e.hidden = false;
+}
+
+/* ---------- The song ---------- */
+const song = new Audio(AUDIO_FILE);
+song.preload = 'auto';
+song.loop = false;                 // set to true to repeat the song while the logo is in view
+song.addEventListener('error', () => {
+  showError('Could not load ' + AUDIO_FILE + '. Check the file name and that it is uploaded to GitHub.');
+});
+
+function playSong() {
+  song.currentTime = 0;
+  const p = song.play();
+  if (p && p.catch) p.catch(() => {});
+}
+function stopSong() {
+  song.pause();
+}
+function unlockSong() {
+  // iPhone only allows sound after a tap, so touch the audio once on the Start button
+  const p = song.play();
+  if (p && p.then) {
+    p.then(() => { song.pause(); song.currentTime = 0; }).catch(() => {});
+  }
+}
+
+/* ---------- Wiring ---------- */
+const sceneEl = document.getElementById('scene');
+const targetEl = document.getElementById('target');
+const hint = document.getElementById('hint');
+let visible = false;
+
+document.getElementById('startBtn').addEventListener('click', async () => {
+  try {
+    unlockSong();
+    document.getElementById('start').hidden = true;
+    hint.hidden = false;
+    await sceneEl.systems['mindar-image-system'].start();
+  } catch (e) {
+    document.getElementById('start').hidden = false;
+    showError('Could not start the camera. Open the https link and allow camera access. (' + e + ')');
+  }
+});
+
+sceneEl.addEventListener('arError', () => {
+  showError('Camera or tracking error. Check that you opened the https link and allowed the camera.');
+});
+
+targetEl.addEventListener('targetFound', () => {
+  visible = true; hint.hidden = true;
+  playSong();
+});
+targetEl.addEventListener('targetLost', () => {
+  visible = false; hint.hidden = false;
+  stopSong();
+});
+
+// tap the screen to restart the song while the logo is in view
+document.addEventListener('click', () => { if (visible) playSong(); });
+</script>
+</body>
+</html>

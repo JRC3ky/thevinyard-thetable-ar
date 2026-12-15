@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Table AR</title>
-<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<script src="https://aframe.io"></script>
+<script src="https://jsdelivr.net"></script>
 <style>
   [hidden] { display: none !important; }
   html, body { margin: 0; height: 100%; background: #0e1020; }
@@ -63,28 +63,37 @@
 
     <!-- Logo lying flat on a table: change rotation to "90 0 0". Wall poster or upright print: leave "0 0 0". -->
     <a-entity id="stage" rotation="0 0 0">
-      <!-- scale: raise 0.2 to 0.3 for bigger. position: left-right, up-down, forward-back. -->
+      <!-- ADJUST SCALE HERE: 0.7 is 3.5x larger than before. Try 1.0 or 1.5 if still too small. -->
       <a-entity
         id="mike"
         gltf-model="#mikeModel"
         position="0 -0.3 0"
-        scale="0.2 0.2 0.2"
+        scale="0.7 0.7 0.7"
         play-clips></a-entity>
     </a-entity>
   </a-entity>
 </a-scene>
 
 <script>
-/* ---------- YOUR AUDIO FILE: change this name to match the file in your repository ---------- */
+/* ---------- YOUR AUDIO FILE & VOLUME ---------- */
 const AUDIO_FILE = './song.mp3';
+const AUDIO_VOLUME = 0.25; // 0.0 is silent, 0.25 is 25% volume, 1.0 is max volume
 
-/* ---------- Plays every animation clip inside the GLB, looping ---------- */
+/* ---------- Plays every animation clip inside the GLB, looping + prevents disappearing mesh ---------- */
 AFRAME.registerComponent('play-clips', {
   init: function () {
     this.mixer = null;
     this.el.addEventListener('model-loaded', () => {
       const mesh = this.el.getObject3D('mesh');
       if (!mesh) return;
+
+      // Prevent animated character body from disappearing due to bounding-box culling
+      mesh.traverse((node) => {
+        if (node.isMesh) {
+          node.frustumCulled = false;
+        }
+      });
+
       const clips = (mesh.animations && mesh.animations.length)
         ? mesh.animations
         : ((this.el.components['gltf-model'].model || {}).animations || []);
@@ -107,6 +116,7 @@ function showError(msg) {
 /* ---------- The song ---------- */
 const song = new Audio(AUDIO_FILE);
 song.preload = 'auto';
+song.volume = AUDIO_VOLUME;
 song.loop = false;                 // set to true to repeat the song while the logo is in view
 song.addEventListener('error', () => {
   showError('Could not load ' + AUDIO_FILE + '. Check the file name and that it is uploaded to GitHub.');
@@ -114,6 +124,7 @@ song.addEventListener('error', () => {
 
 function playSong() {
   song.currentTime = 0;
+  song.volume = AUDIO_VOLUME;
   const p = song.play();
   if (p && p.catch) p.catch(() => {});
 }
@@ -122,9 +133,10 @@ function stopSong() {
 }
 function unlockSong() {
   // iPhone only allows sound after a tap, so touch the audio once on the Start button
+  song.volume = 0;
   const p = song.play();
   if (p && p.then) {
-    p.then(() => { song.pause(); song.currentTime = 0; }).catch(() => {});
+    p.then(() => { song.pause(); song.currentTime = 0; song.volume = AUDIO_VOLUME; }).catch(() => {});
   }
 }
 

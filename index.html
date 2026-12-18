@@ -78,7 +78,14 @@
 /* ---------- YOUR AUDIO FILE & VOLUME ---------- */
 const AUDIO_FILE = './song.mp3';
 const AUDIO_VOLUME = 0.25; // 0.0 is silent, 0.25 is 25% volume, 1.0 is max volume
+document.getElementById('mike').addEventListener('model-error', (event) => {
+  console.error('GLB loading failed:', event.detail);
+  showError('The character model failed to load. Check mike.glb.');
+});
 
+document.getElementById('mike').addEventListener('model-loaded', () => {
+  console.log('Mike GLB loaded successfully!');
+});
 /* ---------- Plays every animation clip inside the GLB, looping + prevents disappearing mesh ---------- */
 AFRAME.registerComponent('play-clips', {
   init: function () {
@@ -99,7 +106,16 @@ AFRAME.registerComponent('play-clips', {
         : ((this.el.components['gltf-model'].model || {}).animations || []);
       if (!clips.length) { showError('mike.glb loaded, but it has no animation inside.'); return; }
       this.mixer = new THREE.AnimationMixer(mesh);
-      clips.forEach(c => this.mixer.clipAction(c).play());
+      const correctClip = clips.find(
+  c => c.name === 'ArmatureAction.001'
+);
+
+if (correctClip) {
+  this.mixer.clipAction(correctClip).play();
+  console.log('Playing correct animation:', correctClip.name);
+} else {
+  showError('ArmatureAction.001 was not found in mike.glb');
+}
     });
   },
   tick: function (time, delta) {
